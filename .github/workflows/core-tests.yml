@@ -1,0 +1,19 @@
+name: Core tests
+
+on:
+  push:
+    branches: [main, feature/complete-rhythm-system]
+  pull_request:
+    branches: [main]
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure portable test build
+        run: cmake -S . -B build -DGD_RHYTHM_TESTS_ONLY=ON -DBUILD_TESTING=ON
+      - name: Build tests
+        run: cmake --build build --parallel
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
