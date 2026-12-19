@@ -26,6 +26,7 @@ public:
         while (shift < 64) {
             std::uint8_t byte;
             if (!readByte(byte)) return false;
+            if (shift == 63 && (byte & 0x7e)) return false;
             out |= static_cast<std::uint64_t>(byte & 0x7f) << shift;
             if (!(byte & 0x80)) return true;
             shift += 7;
