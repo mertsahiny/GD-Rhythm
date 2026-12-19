@@ -1,42 +1,36 @@
 # GD Rhythm — Architecture
 
-## Current target
+## Runtime flow
 
-- Geometry Dash: 2.2091 (Windows)
-- Geode: v6.1.0
-- Chart style: osu!mania-inspired vertical scrolling
-- Lanes: one
-- Input: one configurable key (Space by default)
-- Replay formats planned: legacy GDR and GDR2
+1. F6 opens the Windows replay-file picker.
+2. The selected extension routes to the legacy GDR or GDR2 parser.
+3. The parser converts frame-based inputs to normalized microsecond timestamps.
+4. ChartGenerator emits one note for every selected-player jump press.
+5. RhythmOverlay draws the one-lane falling-note chart.
+6. PlayLayer::postUpdate advances the chart clock during active gameplay.
+7. GJBaseGameLayer::handleButton observes actual Player 1 jump presses and sends them to JudgementEngine.
+8. The HUD displays judgement, combo, max combo, and accuracy.
 
-## Data flow
+## Replay formats
 
-1. A format-specific parser reads a replay file.
-2. The parser converts replay actions into normalized `ReplayEvent` values.
-3. `ChartGenerator` converts each selected player's press event into one `ChartNote`.
-4. The rhythm clock positions notes relative to the level timeline.
-5. The renderer draws notes in the single lane.
-6. Manual player input is evaluated by `JudgementEngine`.
+### Legacy GDR
 
-## Implemented core
+- JSON and MessagePack are supported.
+- Reads framerate, levelInfo.name, and the inputs list.
+- Each input uses frame, button, player2, and down.
+- Only jump-button press events are charted.
 
-- `ReplayEvent` stores player, press/release state, and microsecond timestamp.
-- `ChartGenerator` creates exactly one note per selected-player press. It ignores releases and preserves closely spaced or equal-timestamp presses.
-- `JudgementEngine` selects the nearest unjudged note within the Bad window and marks it once.
-- `collectMisses` marks notes as missed after their Bad window has elapsed.
-- A small core test program covers duplicate timestamps, ignored releases, player filtering, judgements, and misses.
+### GDR2
 
-## Timestamp and note rules
+- Reads the GDR magic, version, input tag, replay metadata, death-frame table, and packed input stream.
+- Handles delta-encoded frame numbers and separate Player 1 / Player 2 streams.
+- Handles platformer button IDs and only charts jump-button presses.
+- Skips custom extension payloads rather than interpreting unknown extension data.
+- Converts frames to microseconds using the replay's recorded frame rate.
 
-- Normalized timestamps use unsigned microseconds from replay start.
-- Every press event becomes a note.
-- Release events do not become notes.
-- Closely spaced presses remain separate.
-- Equal-timestamp presses remain separate.
-- No BPM snapping, quantization, merging, or debounce is applied.
-- The generator sorts notes chronologically while preserving order for equal timestamps.
+## Timing and judgement
 
-## Default judgement windows
+Default judgement windows:
 
 | Judgement | Maximum absolute offset |
 | --- | ---: |
@@ -46,14 +40,27 @@
 | Bad | 135 ms |
 | Miss | Outside Bad window |
 
-## Planned modules
+The user can configure scroll speed and timing offset in Geode settings. The jump key is whichever key Geometry Dash currently maps to Player 1's jump action (Space by default).
 
-- `macro/GDRLegacyParser`: legacy GDR reader.
-- `macro/GDR2Parser`: GDR2 reader.
-- `rhythm/RhythmClock`: level-time synchronization.
-- `ui/RhythmOverlay`: one-lane note renderer and HUD.
-- `gameplay/InputBridge`: manual key input integration.
+## Overlay
 
-## Fair-play boundaries
+- One lane with falling notes and a fixed judgement line.
+- Notes are drawn only within the visible lane region.
+- The overlay displays the loaded chart name, last judgement, combo, max combo, accuracy, and per-judgement counts.
+- The overlay caps sprite creation at 20,000 notes to avoid unbounded allocation on unusually large files.
 
-The chart overlay is an assistive display. A chart-assisted run must be identifiable as assisted. The project will not falsify completion records, alter leaderboard submissions, or represent automated playback as a manual performance.
+## Tests
+
+The portable core test executable covers:
+- One note per press.
+- Release filtering.
+- Player filtering.
+- Stable ordering of equal timestamps.
+- Perfect judgement and signed timing offset.
+- Miss collection and one-time note judgement.
+
+GitHub Actions runs these tests independently of the Geode SDK.
+
+## Fair-play boundary
+
+GD Rhythm is a visual timing aid. It observes manual gameplay input and never sends gameplay inputs itself. It does not alter completion records or claim assisted play is an unassisted run.
