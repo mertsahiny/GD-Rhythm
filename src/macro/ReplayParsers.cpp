@@ -3,7 +3,9 @@
 
 #include <matjson.hpp>
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <string_view>
 
@@ -24,24 +26,49 @@ public:
         out = 0;
         unsigned shift = 0;
         while (shift < 64) {
-            std::uint8_t byte;
+            std::uint8_t byte = 0;
             if (!readByte(byte)) return false;
             if (shift == 63 && (byte & 0x7e)) return false;
             out |= static_cast<std::uint64_t>(byte & 0x7f) << shift;
-            if (!(byte & 0x80)) return true;
+            if ((byte & 0x80) == 0) return true;
             shift += 7;
         }
         return false;
     }
 
-    bool readCString(std::string& out) {
-        out.clear();
-        while (m_pos < m_data.size()) {
-            auto c = m_data[m_pos++];
-            if (c == 0) return true;
-            out.push_back(static_cast<char>(c));
+    bool readString(std::string& out) {
+        std::uint64_t length = 0;
+        if (!readVarint(length) || length > 0xffff ||
+            length > m_data.size() - m_pos) {
+            return false;
         }
-        return false;
+        out.assign(
+            reinterpret_cast<char const*>(m_data.data() + m_pos),
+            static_cast<std::size_t>(length)
+        );
+        m_pos += static_cast<std::size_t>(length);
+        return true;
+    }
+
+    bool readBool(bool& out) {
+        std::uint8_t value = 0;
+        if (!readByte(value) || value > 1) return false;
+        out = value != 0;
+        return true;
+    }
+
+    bool readFloat(float& out) {
+        std::uint64_t bits = 0;
+        if (!readBigEndian(4, bits)) return false;
+        out = std::bit_cast<float>(static_cast<std::uint32_t>(bits));
+        return true;
+    }
+
+    bool readDouble(double& out) {
+        std::uint64_t bits = 0;
+        if (!readBigEndian(8, bits)) return false;
+        out = std::bit_cast<double>(bits);
+        return true;
     }
 
     bool skip(std::uint64_t count) {
@@ -50,9 +77,18 @@ public:
         return true;
     }
 
-    bool good() const { return m_pos <= m_data.size(); }
+    bool empty() const { return m_pos == m_data.size(); }
 
 private:
+    bool readBigEndian(std::size_t count, std::uint64_t& out) {
+        if (count > 8 || count > m_data.size() - m_pos) return false;
+        out = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            out = (out << 8) | m_data[m_pos++];
+        }
+        return true;
+    }
+
     std::vector<std::uint8_t> const& m_data;
     std::size_t m_pos = 0;
 };
@@ -86,56 +122,84 @@ geode::Result<ParsedReplay> GDR2Parser::parse(
 
     std::uint64_t version = 0;
     std::string inputTag;
-    if (!r.readVarint(version) || version != 1 || !r.readCString(inputTag)) {
-        return geode::Err("Unsupported or invalid GDR2 header version.");
+    if (!r.readVarint(version) || !r.readString(inputTag)) {
+        return geode::Err("Truncated or invalid GDR2 header.");
+    }
+    if (version != 2) {
+        return geode::Err(fmt::format(
+            "Unsupported GDR2 format version {} (expected version 2).", version
+        ));
+    }
+
+    // GDR2 uses length-prefixed strings, a big-endian IEEE-754 float for
+    // duration, a varint game version, and a big-endian double for framerate.
+    std::string author;
+    std::string description;
+    float durationSeconds = 0.f;
+    std::uint64_t gameVersion = 0;
+    double framerate = 0.0;
+    std::uint64_t seed = 0;
+    std::uint64_t coins = 0;
+    bool ldm = false;
+    bool platformer = false;
+    std::string botName;
+    std::uint64_t botVersion = 0;
+    std::uint64_t levelId = 0;
+
+    if (!r.readString(author) ||
+        !r.readString(description) ||
+        !r.readFloat(durationSeconds) ||
+        !r.readVarint(gameVersion) ||
+        !r.readDouble(framerate) ||
+        !r.readVarint(seed) ||
+        !r.readVarint(coins) ||
+        !r.readBool(ldm) ||
+        !r.readBool(platformer) ||
+        !r.readString(botName) ||
+        !r.readVarint(botVersion) ||
+        !r.readVarint(levelId)) {
+        return geode::Err("Truncated or invalid GDR2 replay metadata.");
     }
 
     ParsedReplay replay;
-    std::string author, description, botName;
-    std::uint64_t value = 0;
+    if (!r.readString(replay.metadata.levelName)) {
+        return geode::Err("Invalid GDR2 level name.");
+    }
+    if (!std::isfinite(durationSeconds) || durationSeconds < 0.f ||
+        !std::isfinite(framerate) || framerate <= 0.0 || framerate > 10000.0) {
+        return geode::Err("GDR2 contains an invalid duration or frame rate.");
+    }
+    replay.metadata.framerate = framerate;
+    replay.metadata.platformer = platformer;
 
-    if (!r.readCString(author) || !r.readCString(description) ||
-        !r.readVarint(replay.metadata.durationFrames) ||
-        !r.readVarint(value)) {
-        return geode::Err("Truncated GDR2 metadata.");
+    const long double durationFrames =
+        static_cast<long double>(durationSeconds) * static_cast<long double>(framerate);
+    if (durationFrames > static_cast<long double>(std::numeric_limits<std::uint64_t>::max())) {
+        return geode::Err("GDR2 duration is too large.");
     }
+    replay.metadata.durationFrames = static_cast<std::uint64_t>(std::llround(durationFrames));
 
-    // Game version was read above; the next field is the replay frame rate.
-    if (!r.readVarint(value)) {
-        return geode::Err("Truncated GDR2 metadata.");
-    }
-    replay.metadata.framerate = static_cast<double>(value);
-    if (replay.metadata.framerate <= 0.0 || replay.metadata.framerate > 10000.0) {
-        return geode::Err("GDR2 contains an invalid frame rate.");
-    }
-
-    // Seed, coins, LDM, platformer.
-    std::uint64_t seed = 0, coins = 0;
-    bool ldm = false;
-    if (!r.readVarint(seed) || !r.readVarint(coins) ||
-        !readBool(r, ldm) || !readBool(r, replay.metadata.platformer) ||
-        !r.readCString(botName) || !r.readVarint(value)) {
-        return geode::Err("Truncated GDR2 bot metadata.");
-    }
-    std::uint64_t levelId = 0, extensionSize = 0;
-    if (!r.readVarint(levelId) || !r.readCString(replay.metadata.levelName) ||
-        !r.readVarint(extensionSize) || !r.skip(extensionSize)) {
-        return geode::Err("Invalid GDR2 level metadata.");
+    std::uint64_t replayExtensionSize = 0;
+    if (!r.readVarint(replayExtensionSize) || !r.skip(replayExtensionSize)) {
+        return geode::Err("Invalid GDR2 replay extension block.");
     }
 
     std::uint64_t deathCount = 0;
     if (!r.readVarint(deathCount) || deathCount > 10'000'000) {
         return geode::Err("Invalid GDR2 death-frame table.");
     }
-    for (std::uint64_t i = 0, frame = 0; i < deathCount; ++i) {
+    std::uint64_t deathFrame = 0;
+    for (std::uint64_t i = 0; i < deathCount; ++i) {
         std::uint64_t delta = 0;
-        if (!r.readVarint(delta) || delta > std::numeric_limits<std::uint64_t>::max() - frame) {
+        if (!r.readVarint(delta) ||
+            delta > std::numeric_limits<std::uint64_t>::max() - deathFrame) {
             return geode::Err("Invalid GDR2 death-frame delta.");
         }
-        frame += delta;
+        deathFrame += delta;
     }
 
-    std::uint64_t inputCount = 0, p1Count = 0;
+    std::uint64_t inputCount = 0;
+    std::uint64_t p1Count = 0;
     if (!r.readVarint(inputCount) || !r.readVarint(p1Count) ||
         inputCount > 20'000'000 || p1Count > inputCount) {
         return geode::Err("Invalid GDR2 input counts.");
@@ -144,47 +208,48 @@ geode::Result<ParsedReplay> GDR2Parser::parse(
     replay.events.reserve(static_cast<std::size_t>(inputCount));
     std::uint64_t frameP1 = 0;
     std::uint64_t frameP2 = 0;
+    const bool hasInputExtensions = !inputTag.empty();
+
     for (std::uint64_t i = 0; i < inputCount; ++i) {
         std::uint64_t packed = 0;
-        if (!r.readVarint(packed)) return geode::Err("Truncated GDR2 input data.");
+        if (!r.readVarint(packed)) {
+            return geode::Err("Truncated GDR2 input data.");
+        }
 
-        std::uint64_t extensionBytes = 0;
-        if (!inputTag.empty()) {
-            if (!r.readVarint(extensionBytes) || !r.skip(extensionBytes)) {
+        // Custom input payloads are length-prefixed and must be skipped even
+        // when this importer does not understand the input extension tag.
+        if (hasInputExtensions) {
+            std::uint64_t inputExtensionSize = 0;
+            if (!r.readVarint(inputExtensionSize) || !r.skip(inputExtensionSize)) {
                 return geode::Err("Invalid GDR2 input extension.");
             }
         }
 
         const bool player2 = i >= p1Count;
-        const bool down = (packed & 0x2) != 0;
-        const std::uint64_t frameDelta = packed >> (replay.metadata.platformer ? 4 : 2);
+        const bool down = (packed & 1u) != 0;
+        const std::uint64_t frameDelta = platformer ? (packed >> 3) : (packed >> 1);
+        const std::uint8_t button = platformer
+            ? static_cast<std::uint8_t>((packed >> 1) & 0x3u)
+            : 1u;
         auto& frame = player2 ? frameP2 : frameP1;
         if (frameDelta > std::numeric_limits<std::uint64_t>::max() - frame) {
             return geode::Err("GDR2 input frame overflow.");
         }
         frame += frameDelta;
 
-        // In platformer mode button IDs share the packed field. GD Rhythm's
-        // one-key chart is for jump presses, so only button ID 1 is charted.
-        bool isJump = true;
-        if (replay.metadata.platformer) {
-            const auto button = static_cast<std::uint8_t>((packed >> 2) & 0x3);
-            isJump = button == 1;
+        // Non-platformer GDR2 inputs are always jump inputs. In platformer
+        // mode the two-bit button field identifies jump (1), left (2), right (3).
+        if (down && button == 1) {
+            replay.events.push_back({
+                .timestampUs = framesToUs(frame, framerate),
+                .player = static_cast<std::uint8_t>(player2 ? 2 : 1),
+                .isPress = true
+            });
         }
+    }
 
-        if (!player2 && down && isJump) {
-            replay.events.push_back({
-                .timestampUs = framesToUs(frame, replay.metadata.framerate),
-                .player = 1,
-                .isPress = true
-            });
-        } else if (player2 && down && isJump) {
-            replay.events.push_back({
-                .timestampUs = framesToUs(frame, replay.metadata.framerate),
-                .player = 2,
-                .isPress = true
-            });
-        }
+    if (!r.empty()) {
+        return geode::Err("GDR2 file contains unexpected trailing data.");
     }
 
     std::stable_sort(replay.events.begin(), replay.events.end(),
