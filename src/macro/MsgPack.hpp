@@ -66,6 +66,11 @@ private:
         m_pos += count;
         return true;
     }
+    bool skip(std::size_t count) {
+        if (count > m_bytes.size() - m_pos) return false;
+        m_pos += count;
+        return true;
+    }
     bool read(Value& v, unsigned depth) {
         if (depth > 64) return false;
         std::uint8_t t;
@@ -89,6 +94,17 @@ private:
             case 0xd3: if(!be(8,n)) return false; v.type=Value::Type::Signed; v.signedValue=static_cast<std::int64_t>(n); return true;
             case 0xca: { if(!be(4,n)) return false; std::uint32_t bits=static_cast<std::uint32_t>(n); float f; std::memcpy(&f,&bits,4); v.type=Value::Type::Number; v.number=f; return true; }
             case 0xcb: { if(!be(8,n)) return false; double d; std::memcpy(&d,&n,8); v.type=Value::Type::Number; v.number=d; return true; }
+            case 0xc4: if(!be(1,n)) return false; v.type=Value::Type::String; return string(n,v.string);
+            case 0xc5: if(!be(2,n)) return false; v.type=Value::Type::String; return string(n,v.string);
+            case 0xc6: if(!be(4,n)) return false; v.type=Value::Type::String; return string(n,v.string);
+            case 0xc7: if(!be(1,n) || !skip(1+n)) return false; v.type=Value::Type::Nil; return true;
+            case 0xc8: if(!be(2,n) || !skip(1+n)) return false; v.type=Value::Type::Nil; return true;
+            case 0xc9: if(!be(4,n) || !skip(1+n)) return false; v.type=Value::Type::Nil; return true;
+            case 0xd4: if(!skip(2)) return false; v.type=Value::Type::Nil; return true;
+            case 0xd5: if(!skip(3)) return false; v.type=Value::Type::Nil; return true;
+            case 0xd6: if(!skip(5)) return false; v.type=Value::Type::Nil; return true;
+            case 0xd7: if(!skip(9)) return false; v.type=Value::Type::Nil; return true;
+            case 0xd8: if(!skip(17)) return false; v.type=Value::Type::Nil; return true;
             case 0xd9: if(!be(1,n)) return false; v.type=Value::Type::String; return string(n,v.string);
             case 0xda: if(!be(2,n)) return false; v.type=Value::Type::String; return string(n,v.string);
             case 0xdb: if(!be(4,n)) return false; v.type=Value::Type::String; return string(n,v.string);
