@@ -86,8 +86,8 @@ geode::Result<ParsedReplay> GDR2Parser::parse(
 
     std::uint64_t version = 0;
     std::string inputTag;
-    if (!r.readVarint(version) || version == 0 || !r.readCString(inputTag)) {
-        return geode::Err("Invalid GDR2 header.");
+    if (!r.readVarint(version) || version != 1 || !r.readCString(inputTag)) {
+        return geode::Err("Unsupported or invalid GDR2 header version.");
     }
 
     ParsedReplay replay;
@@ -245,22 +245,40 @@ geode::Result<ParsedReplay> GDRLegacyParser::parse(
         if (!reader.parse(root) || root.type != msgpack::Value::Type::Map) {
             return geode::Err("Legacy .gdr is neither valid JSON nor supported MessagePack.");
         }
-        if (auto fps = root.get("framerate")) replay.metadata.framerate = fps->asNumber(240.0);
-        if (auto level = root.get("levelInfo")) {
-            if (auto name = level->get("name"); name && name->type == msgpack::Value::Type::String) {
+        auto const* fps = root.get("framerate");
+        auto const* level = root.get("levelInfo");
+        auto const* inputs = root.get("inputs");
+        // Some MessagePack encoders serialize structs as positional arrays
+        // instead of maps. Support the documented Replay field order too.
+        if (root.type == msgpack::Value::Type::Array && root.array.size() > 11) {
+            fps = &root.array[5];       // framerate
+            level = &root.array[10];    // levelInfo
+            inputs = &root.array[11];   // inputs
+        }
+        if (fps) replay.metadata.framerate = fps->asNumber(240.0);
+        if (level) {
+            auto const* name = level->get("name");
+            if (!name && level->type == msgpack::Value::Type::Array && level->array.size() > 1) {
+                name = &level->array[1];
+            }
+            if (name && name->type == msgpack::Value::Type::String) {
                 replay.metadata.levelName = name->string;
             }
         }
-        auto inputs = root.get("inputs");
         if (!inputs || inputs->type != msgpack::Value::Type::Array) {
             return geode::Err("Legacy MessagePack GDR is missing its inputs array.");
         }
         for (auto const& input : inputs->array) {
-            if (input.type != msgpack::Value::Type::Map) continue;
-            auto frame = input.get("frame");
-            auto button = input.get("button");
-            auto player2 = input.get("player2");
-            auto down = input.get("down");
+            const msgpack::Value* frame = input.get("frame");
+            const msgpack::Value* button = input.get("button");
+            const msgpack::Value* player2 = input.get("player2");
+            const msgpack::Value* down = input.get("down");
+            if (input.type == msgpack::Value::Type::Array && input.array.size() >= 4) {
+                frame = &input.array[0];
+                button = &input.array[1];
+                player2 = &input.array[2];
+                down = &input.array[3];
+            }
             if (!frame || !button || !down) continue;
             auto frameNumber = frame->asUnsigned();
             const bool pressed = down->asBool();
