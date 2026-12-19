@@ -4,16 +4,21 @@ A Geode mod that gives Geometry Dash an osu!mania-inspired, **one-lane rhythm ch
 
 The goal is to make click timing readable as falling notes while still letting the player control the level with one key.
 
-## Planned features
+## Implemented
 
 - [x] Initial Geode project scaffold
 - [x] Normalized replay-event model
 - [x] One-lane chart generator (one note per press)
+- [x] Timing judgement engine (Perfect / Great / Good / Bad / Miss)
+- [x] Nearest-note matching and duplicate-timestamp support
+
+## Planned features
+
 - [ ] Legacy GDR importer
 - [ ] GDR2 importer
-- [ ] Scrolling note renderer
+- [ ] In-game scrolling note renderer and one-lane overlay
 - [ ] Music / level-time synchronization
-- [ ] Judgement windows, combo, and accuracy
+- [ ] Combo and accuracy display
 - [ ] Configurable keybind and visual settings
 - [ ] Clearly labelled assisted-playback mode, separate from manual runs
 
@@ -42,7 +47,7 @@ The initial target is Windows / Geometry Dash 2.2091 with Geode v6.1.0.
 
 ## Project status
 
-Early development. The current code contains the project scaffold and the normalized one-lane chart generator; it is not yet a playable in-game overlay.
+The replay-to-chart data model and timing judgement logic are implemented. The mod is **not yet a playable in-game overlay**; replay importing, rendering, and level-time synchronization remain to be done.
 
 See [docs/architecture.md](docs/architecture.md) for the implementation plan.
 
