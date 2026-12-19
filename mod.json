@@ -1,5 +1,5 @@
 {
-  "geode": "v6.1.0",
+  "geode": "6.1.0",
   "gd": {
     "win": "2.2091"
   },
@@ -7,5 +7,37 @@
   "name": "GD Rhythm",
   "version": "v0.1.0",
   "developer": "mertsahiny",
-  "description": "A one-key, osu!mania-inspired rhythm chart overlay for Geometry Dash."
+  "description": "A one-key, osu!mania-inspired rhythm chart overlay for Geometry Dash.",
+  "settings": {
+    "scroll-speed": {
+      "name": "Note scroll speed",
+      "description": "How quickly notes travel toward the judgement line.",
+      "type": "float",
+      "default": 420,
+      "min": 120,
+      "max": 900,
+      "control": {
+        "slider": true,
+        "slider-step": 10
+      }
+    },
+    "timing-offset": {
+      "name": "Timing offset (ms)",
+      "description": "Shift chart timing to compensate for display or audio latency. Positive values move notes later.",
+      "type": "float",
+      "default": 0,
+      "min": -250,
+      "max": 250,
+      "control": {
+        "slider": true,
+        "slider-step": 1
+      }
+    },
+    "show-chart": {
+      "name": "Show rhythm chart",
+      "description": "Show or hide the one-lane rhythm overlay.",
+      "type": "bool",
+      "default": true
+    }
+  }
 }

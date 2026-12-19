@@ -1,56 +1,64 @@
 # GD Rhythm
 
-A Geode mod that gives Geometry Dash an osu!mania-inspired, **one-lane rhythm chart** generated from replay files.
-
-The goal is to make click timing readable as falling notes while still letting the player control the level with one key.
+A Geode mod that adds an osu!mania-inspired **one-lane rhythm chart** to Geometry Dash. It turns recorded replay presses into falling notes while the player still performs every gameplay input manually.
 
 ## Implemented
 
-- [x] Initial Geode project scaffold
-- [x] Normalized replay-event model
-- [x] One-lane chart generator (one note per press)
-- [x] Timing judgement engine (Perfect / Great / Good / Bad / Miss)
-- [x] Nearest-note matching and duplicate-timestamp support
+- [x] Geode project scaffold for Windows / Geometry Dash 2.2091
+- [x] One note per press, with no snapping, merging, or debounce
+- [x] Legacy GDR JSON and MessagePack import
+- [x] GDR2 binary import with frame-rate-aware timestamps
+- [x] One-lane falling-note overlay
+- [x] Manual jump-input judgement: Perfect / Great / Good / Bad / Miss
+- [x] Combo, max combo, and accuracy HUD
+- [x] Configurable note scroll speed and timing offset
+- [x] F6 replay import shortcut
+- [x] Portable core tests and GitHub Actions workflow
 
-## Planned features
+## How to use
 
-- [ ] Legacy GDR importer
-- [ ] GDR2 importer
-- [ ] In-game scrolling note renderer and one-lane overlay
-- [ ] Music / level-time synchronization
-- [ ] Combo and accuracy display
-- [ ] Configurable keybind and visual settings
-- [ ] Clearly labelled assisted-playback mode, separate from manual runs
+1. Build and install the mod with Geode.
+2. Enter a Geometry Dash level.
+3. Press **F6** to select a `.gdr`, `.gdr.json`, or `.gdr2` replay.
+4. Play the level manually. The mod observes Player 1's normal jump input and judges it against the chart.
+5. Adjust **Note scroll speed** and **Timing offset** in the mod settings.
+
+The chart uses the jump input configured in Geometry Dash controls (Space by default). It does not synthesize or replay gameplay inputs.
 
 ## Chart rules
 
-- Every recorded press becomes exactly one note.
+- Every recorded jump press becomes exactly one note.
 - Releases do not create notes.
-- Closely spaced clicks are never merged.
-- No BPM snapping or automatic rhythm correction.
-- Original timestamps are preserved.
-- Legacy GDR and GDR2 will use separate parsers that output the same normalized event format.
+- Closely spaced and equal-timestamp presses remain separate.
+- No BPM snapping, quantization, merging, or automatic rhythm correction.
+- Source timestamps are converted from replay frames using the replay's recorded frame rate.
 
-## Building
+## Replay formats
+
+- **Legacy GDR:** JSON and MessagePack representations are supported.
+- **GDR2:** The binary GDR header, metadata, delta-coded frame inputs, and player streams are parsed.
+- Custom per-input extensions are skipped when present; their data is not used by the chart.
+
+## Build
 
 This project uses the Geode SDK and CMake.
 
-1. Install the Geode CLI and SDK for your Geometry Dash version.
-2. Set the `GEODE_SDK` environment variable as described in the [Geode SDK documentation](https://docs.geode-sdk.org/).
-3. Configure and build with the Geode CLI:
+1. Install the Geode CLI and SDK for Geometry Dash 2.2091.
+2. Set the `GEODE_SDK` environment variable.
+3. Build with:
 
    ```sh
    geode build
    ```
 
-The initial target is Windows / Geometry Dash 2.2091 with Geode v6.1.0.
+The portable chart-core tests can be built without the Geode SDK:
 
-## Project status
-
-The replay-to-chart data model and timing judgement logic are implemented. The mod is **not yet a playable in-game overlay**; replay importing, rendering, and level-time synchronization remain to be done.
-
-See [docs/architecture.md](docs/architecture.md) for the implementation plan.
+```sh
+cmake -S . -B build -DGD_RHYTHM_TESTS_ONLY=ON -DBUILD_TESTING=ON
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
 
 ## Fair play
 
-Chart assistance must be clearly identified. GD Rhythm will not falsify completion records or present automated playback as a manual performance.
+The chart is an assistive timing display. The mod only observes manual Player 1 jump inputs; it does not automate clicks, alter completion records, or represent assisted runs as unassisted performances. The overlay labels the chart as assisted.

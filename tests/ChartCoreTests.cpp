@@ -1,5 +1,6 @@
 #include "../src/chart/ChartGenerator.hpp"
 #include "../src/chart/Judgement.hpp"
+#include "../src/macro/MsgPack.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -40,6 +41,26 @@ int main() {
 
     auto noNote = engine.press(chart, 600'000);
     assert(noNote.judgement == Judgement::None);
+
+    // A small MessagePack replay-like map: framerate plus one input.
+    std::vector<std::uint8_t> packed{
+        0x82,
+        0xa9, 'f','r','a','m','e','r','a','t','e', 0xcc, 240,
+        0xa6, 'i','n','p','u','t','s', 0x91, 0x84,
+        0xa5, 'f','r','a','m','e', 0x01,
+        0xa6, 'b','u','t','t','o','n', 0x01,
+        0xa7, 'p','l','a','y','e','r','2', 0xc2,
+        0xa4, 'd','o','w','n', 0xc3
+    };
+    msgpack::Value root;
+    msgpack::Reader reader(packed);
+    assert(reader.parse(root));
+    assert(root.type == msgpack::Value::Type::Map);
+    assert(root.get("framerate")->asUnsigned() == 240);
+    auto inputs = root.get("inputs");
+    assert(inputs && inputs->type == msgpack::Value::Type::Array);
+    assert(inputs->array.size() == 1);
+    assert(inputs->array[0].get("down")->asBool());
 
     return 0;
 }
