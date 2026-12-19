@@ -1,4 +1,5 @@
 #include "ReplayParsers.hpp"
+#include "MsgPack.hpp"
 
 #include <matjson.hpp>
 #include <algorithm>
@@ -197,54 +198,84 @@ geode::Result<ParsedReplay> GDRLegacyParser::parse(
 
     std::string source(bytes.begin(), bytes.end());
     auto parsed = matjson::parse(source);
-    if (!parsed) {
-        return geode::Err(
-            "This .gdr appears to be binary MessagePack. The legacy JSON parser "
-            "cannot read this encoding yet; export it as .gdr.json and import that."
-        );
-    }
-
-    auto const& root = parsed.unwrap();
-    if (!root.isObject()) return geode::Err("Legacy GDR JSON root must be an object.");
-
     ParsedReplay replay;
-    auto fps = root.get("framerate");
-    if (fps && fps->isNumber()) replay.metadata.framerate = fps->asDouble().unwrapOr(240.0);
+    if (parsed) {
+        auto const& root = parsed.unwrap();
+        if (!root.isObject()) return geode::Err("Legacy GDR JSON root must be an object.");
+
+        auto fps = root.get("framerate");
+        if (fps && fps->isNumber()) replay.metadata.framerate = fps->asDouble().unwrapOr(240.0);
+        auto level = root.get("levelInfo");
+        if (level && level->isObject()) {
+            auto name = level->get("name");
+            if (name && name->isString()) replay.metadata.levelName = name->asString().unwrapOr("");
+        }
+        auto inputs = root.get("inputs");
+        if (!inputs || !inputs->isArray()) return geode::Err("Legacy GDR is missing its inputs array.");
+
+        for (auto const& input : inputs->asArray()) {
+            if (!input.isObject()) continue;
+            auto frame = input.get("frame");
+            auto button = input.get("button");
+            auto player2 = input.get("player2");
+            auto down = input.get("down");
+            if (!frame || !frame->isNumber() || !button || !button->isNumber() ||
+                !down || !down->isBool()) continue;
+
+            const bool isP2 = player2 && player2->isBool() && player2->asBool().unwrapOr(false);
+            const bool pressed = down->asBool().unwrapOr(false);
+            const auto buttonId = button->asInt().unwrapOr(1);
+            if (pressed && buttonId == 1) {
+                auto frameNumber = frame->asUInt().unwrapOr(0);
+                replay.metadata.durationFrames = std::max(replay.metadata.durationFrames, frameNumber);
+                replay.events.push_back({
+                    .timestampUs = framesToUs(frameNumber, replay.metadata.framerate),
+                    .player = static_cast<std::uint8_t>(isP2 ? 2 : 1),
+                    .isPress = true
+                });
+            }
+        }
+    } else {
+        msgpack::Value root;
+        msgpack::Reader reader(bytes);
+        if (!reader.parse(root) || root.type != msgpack::Value::Type::Map) {
+            return geode::Err("Legacy .gdr is neither valid JSON nor supported MessagePack.");
+        }
+        if (auto fps = root.get("framerate")) replay.metadata.framerate = fps->asNumber(240.0);
+        if (auto level = root.get("levelInfo")) {
+            if (auto name = level->get("name"); name && name->type == msgpack::Value::Type::String) {
+                replay.metadata.levelName = name->string;
+            }
+        }
+        auto inputs = root.get("inputs");
+        if (!inputs || inputs->type != msgpack::Value::Type::Array) {
+            return geode::Err("Legacy MessagePack GDR is missing its inputs array.");
+        }
+        for (auto const& input : inputs->array) {
+            if (input.type != msgpack::Value::Type::Map) continue;
+            auto frame = input.get("frame");
+            auto button = input.get("button");
+            auto player2 = input.get("player2");
+            auto down = input.get("down");
+            if (!frame || !button || !down) continue;
+            auto frameNumber = frame->asUnsigned();
+            const bool pressed = down->asBool();
+            const bool isP2 = player2 && player2->asBool();
+            if (pressed && button->asUnsigned(1) == 1) {
+                replay.metadata.durationFrames = std::max(replay.metadata.durationFrames, frameNumber);
+                replay.events.push_back({
+                    .timestampUs = framesToUs(frameNumber, replay.metadata.framerate),
+                    .player = static_cast<std::uint8_t>(isP2 ? 2 : 1),
+                    .isPress = true
+                });
+            }
+        }
+    }
     if (replay.metadata.framerate <= 0.0 || replay.metadata.framerate > 10000.0) {
         return geode::Err("Legacy GDR has an invalid frame rate.");
     }
-
-    auto level = root.get("levelInfo");
-    if (level && level->isObject()) {
-        auto name = level->get("name");
-        if (name && name->isString()) replay.metadata.levelName = name->asString().unwrapOr("");
-    }
-
-    auto inputs = root.get("inputs");
-    if (!inputs || !inputs->isArray()) return geode::Err("Legacy GDR is missing its inputs array.");
-
-    for (auto const& input : inputs->asArray()) {
-        if (!input.isObject()) continue;
-        auto frame = input.get("frame");
-        auto button = input.get("button");
-        auto player2 = input.get("player2");
-        auto down = input.get("down");
-        if (!frame || !frame->isNumber() || !button || !button->isNumber() ||
-            !down || !down->isBool()) continue;
-
-        const bool isP2 = player2 && player2->isBool() && player2->asBool().unwrapOr(false);
-        const bool pressed = down->asBool().unwrapOr(false);
-        const auto buttonId = button->asInt().unwrapOr(1);
-        if (pressed && buttonId == 1) {
-            auto frameNumber = frame->asUInt().unwrapOr(0);
-            replay.metadata.durationFrames = std::max(replay.metadata.durationFrames, frameNumber);
-            replay.events.push_back({
-                .timestampUs = framesToUs(frameNumber, replay.metadata.framerate),
-                .player = static_cast<std::uint8_t>(isP2 ? 2 : 1),
-                .isPress = true
-            });
-        }
-    }
+    std::stable_sort(replay.events.begin(), replay.events.end(),
+        [](auto const& a, auto const& b) { return a.timestampUs < b.timestampUs; });
     return geode::Ok(std::move(replay));
 }
 
