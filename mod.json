@@ -1,0 +1,11 @@
+{
+  "geode": "v6.1.0",
+  "gd": {
+    "win": "2.2091"
+  },
+  "id": "mertsahiny.gd-rhythm",
+  "name": "GD Rhythm",
+  "version": "v0.1.0",
+  "developer": "mertsahiny",
+  "description": "A one-key, osu!mania-inspired rhythm chart overlay for Geometry Dash."
+}
