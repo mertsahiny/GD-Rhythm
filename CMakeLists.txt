@@ -20,7 +20,9 @@ if (NOT GD_RHYTHM_TESTS_ONLY)
     setup_geode_mod(${PROJECT_NAME})
 
     if (WIN32)
-        target_link_libraries(${PROJECT_NAME} PRIVATE comdlg32)
+        # GeodeFile.cmake links this target with the plain signature,
+        # so this target must use the plain signature as well.
+        target_link_libraries(${PROJECT_NAME} comdlg32)
     endif()
 endif()
 
