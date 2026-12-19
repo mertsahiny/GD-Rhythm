@@ -16,7 +16,15 @@
 3. `ChartGenerator` converts each selected player's press event into one `ChartNote`.
 4. The rhythm clock positions notes relative to the level timeline.
 5. The renderer draws notes in the single lane.
-6. Manual player input is evaluated by the judgement system and forwarded to normal gameplay input where appropriate.
+6. Manual player input is evaluated by `JudgementEngine`.
+
+## Implemented core
+
+- `ReplayEvent` stores player, press/release state, and microsecond timestamp.
+- `ChartGenerator` creates exactly one note per selected-player press. It ignores releases and preserves closely spaced or equal-timestamp presses.
+- `JudgementEngine` selects the nearest unjudged note within the Bad window and marks it once.
+- `collectMisses` marks notes as missed after their Bad window has elapsed.
+- A small core test program covers duplicate timestamps, ignored releases, player filtering, judgements, and misses.
 
 ## Timestamp and note rules
 
@@ -28,14 +36,21 @@
 - No BPM snapping, quantization, merging, or debounce is applied.
 - The generator sorts notes chronologically while preserving order for equal timestamps.
 
+## Default judgement windows
+
+| Judgement | Maximum absolute offset |
+| --- | ---: |
+| Perfect | 22 ms |
+| Great | 45 ms |
+| Good | 90 ms |
+| Bad | 135 ms |
+| Miss | Outside Bad window |
+
 ## Planned modules
 
 - `macro/GDRLegacyParser`: legacy GDR reader.
 - `macro/GDR2Parser`: GDR2 reader.
-- `macro/ReplayData`: shared normalized replay structures.
-- `chart/ChartGenerator`: replay-event to note conversion.
 - `rhythm/RhythmClock`: level-time synchronization.
-- `rhythm/Judgement`: hit windows and accuracy.
 - `ui/RhythmOverlay`: one-lane note renderer and HUD.
 - `gameplay/InputBridge`: manual key input integration.
 
