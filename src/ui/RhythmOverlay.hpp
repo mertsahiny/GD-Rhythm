@@ -37,6 +37,7 @@ private:
 
     double m_clockSeconds = 0.0;
     float m_scrollSpeed = 420.f;
+    double m_offsetSeconds = 0.0;
     float m_hitLineY = 100.f;
     int m_combo = 0;
     int m_maxCombo = 0;
