@@ -31,7 +31,7 @@ bool RhythmOverlay::init() {
     const float laneWidth = 76.f;
     const float laneHeight = size.height * 0.72f;
     const float laneX = size.width * 0.80f;
-    m_hitLineY = 96.f;
+    m_hitLineY = (size.height - laneHeight) / 2.f + 78.f;
 
     m_lane = CCLayerColor::create(ccc4(14, 18, 28, 165), laneWidth, laneHeight);
     if (!m_lane) return false;
@@ -43,7 +43,7 @@ bool RhythmOverlay::init() {
     m_hitLine->setPosition({laneX - 9.f, m_hitLineY});
     this->addChild(m_hitLine);
 
-    m_title = CCLabelBMFont::create("GD RHYTHM", "bigFont.fnt");
+    m_title = CCLabelBMFont::create("GD RHYTHM | ASSISTED", "bigFont.fnt");
     m_title->setScale(0.38f);
     m_title->setAnchorPoint({0.f, 0.5f});
     m_title->setPosition({laneX - 12.f, size.height - 34.f});
@@ -60,7 +60,7 @@ bool RhythmOverlay::init() {
     m_statsLabel->setPosition({laneX + laneWidth / 2.f, m_hitLineY - 58.f});
     this->addChild(m_statsLabel);
 
-    m_statusLabel = CCLabelBMFont::create("Press F6 to load a .gdr / .gdr2 replay", "chatFont.fnt");
+    m_statusLabel = CCLabelBMFont::create("ASSISTED CHART  |  F6: LOAD REPLAY", "chatFont.fnt");
     m_statusLabel->setScale(0.42f);
     m_statusLabel->setAnchorPoint({1.f, 0.f});
     m_statusLabel->setPosition({size.width - 14.f, 16.f});
@@ -119,6 +119,9 @@ void RhythmOverlay::rebuildNotes() {
 
 void RhythmOverlay::advance(float dt) {
     if (!m_hasChart || !std::isfinite(dt) || dt <= 0.f) return;
+    m_scrollSpeed = static_cast<float>(Mod::get()->getSettingValue<double>("scroll-speed"));
+    m_offsetSeconds = Mod::get()->getSettingValue<double>("timing-offset") / 1000.0;
+    this->setVisible(Mod::get()->getSettingValue<bool>("show-chart"));
     m_clockSeconds += std::min<double>(dt, 0.1);
 
     const double nowUs = std::max(0.0, (m_clockSeconds - m_offsetSeconds) * 1'000'000.0);
