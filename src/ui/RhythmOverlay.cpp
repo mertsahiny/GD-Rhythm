@@ -20,6 +20,10 @@ RhythmOverlay* RhythmOverlay::create() {
 bool RhythmOverlay::init() {
     if (!CCLayer::init()) return false;
 
+    m_scrollSpeed = static_cast<float>(Mod::get()->getSettingValue<double>("scroll-speed"));
+    m_offsetSeconds = Mod::get()->getSettingValue<double>("timing-offset") / 1000.0;
+    this->setVisible(Mod::get()->getSettingValue<bool>("show-chart"));
+
     auto size = CCDirector::get()->getWinSize();
     this->setContentSize(size);
     this->setZOrder(900);
@@ -117,7 +121,7 @@ void RhythmOverlay::advance(float dt) {
     if (!m_hasChart || !std::isfinite(dt) || dt <= 0.f) return;
     m_clockSeconds += std::min<double>(dt, 0.1);
 
-    const double nowUs = m_clockSeconds * 1'000'000.0;
+    const double nowUs = std::max(0.0, (m_clockSeconds - m_offsetSeconds) * 1'000'000.0);
     auto misses = m_judgements.collectMisses(
         m_chart, static_cast<std::uint64_t>(nowUs)
     );
@@ -139,7 +143,7 @@ void RhythmOverlay::advance(float dt) {
             continue;
         }
         const double noteSeconds = static_cast<double>(m_chart.notes[i].timestampUs) / 1'000'000.0;
-        const float y = m_hitLineY + static_cast<float>((noteSeconds - m_clockSeconds) * m_scrollSpeed);
+        const float y = m_hitLineY + static_cast<float>((noteSeconds + m_offsetSeconds - m_clockSeconds) * m_scrollSpeed);
         const bool visible = y >= bottom - 18.f && y <= top + 18.f;
         sprite->setVisible(visible);
         if (visible) sprite->setPosition({laneX - 26.f, y});
@@ -149,8 +153,9 @@ void RhythmOverlay::advance(float dt) {
 
 void RhythmOverlay::manualPress() {
     if (!m_hasChart) return;
+    const double judgementTime = std::max(0.0, (m_clockSeconds - m_offsetSeconds) * 1'000'000.0);
     auto result = m_judgements.press(
-        m_chart, static_cast<std::uint64_t>(m_clockSeconds * 1'000'000.0)
+        m_chart, static_cast<std::uint64_t>(judgementTime)
     );
 
     switch (result.judgement) {
