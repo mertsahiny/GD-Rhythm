@@ -109,13 +109,10 @@ geode::Result<ParsedReplay> GDR2Parser::parse(
 
     // Seed, coins, LDM, platformer.
     std::uint64_t seed = 0, coins = 0;
+    bool ldm = false;
     if (!r.readVarint(seed) || !r.readVarint(coins) ||
-        !readBool(r, replay.metadata.platformer)) {
-        return geode::Err("Truncated GDR2 metadata.");
-    }
-    bool ldm = replay.metadata.platformer;
-    if (!readBool(r, ldm) || !r.readCString(botName) ||
-        !r.readVarint(value)) {
+        !readBool(r, ldm) || !readBool(r, replay.metadata.platformer) ||
+        !r.readCString(botName) || !r.readVarint(value)) {
         return geode::Err("Truncated GDR2 bot metadata.");
     }
     std::uint64_t levelId = 0, extensionSize = 0;
@@ -143,6 +140,8 @@ geode::Result<ParsedReplay> GDR2Parser::parse(
     }
 
     replay.events.reserve(static_cast<std::size_t>(inputCount));
+    std::uint64_t frameP1 = 0;
+    std::uint64_t frameP2 = 0;
     for (std::uint64_t i = 0; i < inputCount; ++i) {
         std::uint64_t packed = 0;
         if (!r.readVarint(packed)) return geode::Err("Truncated GDR2 input data.");
@@ -157,8 +156,6 @@ geode::Result<ParsedReplay> GDR2Parser::parse(
         const bool player2 = i >= p1Count;
         const bool down = (packed & 0x2) != 0;
         const std::uint64_t frameDelta = packed >> (replay.metadata.platformer ? 4 : 2);
-        static std::uint64_t frameP1 = 0;
-        static std::uint64_t frameP2 = 0;
         auto& frame = player2 ? frameP2 : frameP1;
         if (frameDelta > std::numeric_limits<std::uint64_t>::max() - frame) {
             return geode::Err("GDR2 input frame overflow.");
