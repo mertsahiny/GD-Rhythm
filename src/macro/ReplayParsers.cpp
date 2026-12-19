@@ -99,8 +99,8 @@ geode::Result<ParsedReplay> GDR2Parser::parse(
         return geode::Err("Truncated GDR2 metadata.");
     }
 
-    // Game version is currently not needed by the chart.
-    if (!r.readVarint(value) || !r.readVarint(value)) {
+    // Game version was read above; the next field is the replay frame rate.
+    if (!r.readVarint(value)) {
         return geode::Err("Truncated GDR2 metadata.");
     }
     replay.metadata.framerate = static_cast<double>(value);
