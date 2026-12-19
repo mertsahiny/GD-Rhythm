@@ -4,6 +4,7 @@
 #include <cmath>
 
 using namespace cocos2d;
+using namespace geode::prelude;
 
 namespace gdrhythm {
 
