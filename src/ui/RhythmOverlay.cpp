@@ -66,7 +66,6 @@ bool RhythmOverlay::init() {
     m_statusLabel->setPosition({size.width - 14.f, 16.f});
     this->addChild(m_statusLabel);
 
-    this->setVisible(true);
     return true;
 }
 
@@ -84,12 +83,12 @@ void RhythmOverlay::load(ParsedReplay replay) {
 
     if (m_title) {
         auto label = replay.metadata.levelName.empty()
-            ? std::string("GD RHYTHM")
-            : replay.metadata.levelName;
+            ? std::string("GD RHYTHM | ASSISTED")
+            : replay.metadata.levelName + " | ASSISTED";
         m_title->setString(label.c_str());
     }
     this->rebuildNotes();
-    this->setStatus(fmt::format("Loaded {} notes | F6 to change replay", m_chart.notes.size()));
+    this->setStatus(fmt::format("ASSISTED | Loaded {} notes | F6: change replay", m_chart.notes.size()));
     this->refreshHud();
 }
 
