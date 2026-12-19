@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../chart/Chart.hpp"
+#include "../chart/ChartGenerator.hpp"
 #include "../chart/Judgement.hpp"
 #include "../macro/ReplayParsers.hpp"
 
